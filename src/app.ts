@@ -7,8 +7,10 @@ import { ScanPage } from './scan/scan-page';
 import { SpeedometerPage } from './speedometer/speedometer-page';
 import { TargetPracticePage } from './target-practice/target-practice-page';
 import { LocalStorageProjectRepository, STORAGE_KEYS, type RepositoryWarning } from './data/local-storage-repository';
-import { createId, createProject, createRoom, DEFAULT_DOOR_HEIGHT_METERS, DEFAULT_WINDOW_HEIGHT_METERS, type EditingLayer, type PhotoAnnotation, type Project, type ProjectPhoto, type ProjectSummary, type Room } from './domain/models';
+import { createId, createProject, createRoom, DEFAULT_DOOR_HEIGHT_METERS, DEFAULT_WINDOW_HEIGHT_METERS, type EditingLayer, type Floor, type PhotoAnnotation, type Project, type ProjectPhoto, type ProjectSummary, type Room } from './domain/models';
 import { FloorPlanEditor, type ClearanceSide, type EditorSelection } from './editor/floor-plan-editor';
+import { FloorViewer } from './editor/floor-viewer';
+import { FloorDrawMode } from './editor/floor-draw-mode';
 import { deriveOpeningSegments, distanceBetween, formatArea, formatLength, formatVolume, openingArea, polygonIssues, roomArea, roomHeight, roomVolume, wallArea, type OpeningSegmentKey } from './geometry';
 import { BoschLaserMeasureAdapter } from './bluetooth/bosch-laser-measure-adapter';
 import { clearCustomBoschProfile, DEFAULT_CUSTOM_BOSCH_PROFILE_SETTINGS, loadCustomBoschProfile, loadCustomBoschProfileSettings, saveCustomBoschProfile, type BoschPayloadFormat } from './bluetooth/custom-bosch-profile';
@@ -21,8 +23,8 @@ import { processPhoto } from './photos/photo-processing';
 import { floorPlanSvg, measurementsCsv, printableReport, svgToPng } from './reports/project-exports';
 import type { DebugLog } from './debug-log';
 
-type PrimaryView = 'projects' | 'plan' | 'objects' | 'measure' | 'photos' | 'more' | 'misc' | 'ble' | 'scan' | 'speedometer' | 'target-practice';
-const primaryViews: readonly string[] = ['projects', 'plan', 'objects', 'measure', 'photos', 'more', 'misc', 'ble', 'scan', 'speedometer', 'target-practice'];
+type PrimaryView = 'projects' | 'plan' | 'floor' | 'objects' | 'measure' | 'photos' | 'more' | 'misc' | 'ble' | 'scan' | 'speedometer' | 'target-practice';
+const primaryViews: readonly string[] = ['projects', 'plan', 'floor', 'objects', 'measure', 'photos', 'more', 'misc', 'ble', 'scan', 'speedometer', 'target-practice'];
 const isPrimaryView = (value: string): value is PrimaryView => primaryViews.includes(value);
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -88,6 +90,8 @@ export class SiteMeasureApp {
   private activeRoomId: string | null = null;
   private activeEditor: FloorPlanEditor | null = null;
   private editorSelection: EditorSelection = null;
+  private floorDrawMode: FloorDrawMode | null = null;
+  private isFloorDrawing = false;
 
   constructor(root: HTMLElement, repositoryWarning?: RepositoryWarning, private readonly debugLog?: DebugLog, initialNotice = '') {
     this.root = root;
@@ -205,6 +209,9 @@ export class SiteMeasureApp {
         break;
       case 'plan':
         this.renderWorkspace(main);
+        break;
+      case 'floor':
+        this.renderFloorView(main);
         break;
       case 'objects':
         this.objectsPage.render(main);
@@ -341,6 +348,7 @@ export class SiteMeasureApp {
       topActions.append(button('New room', 'button quiet compact', () => this.addRoom(project)));
       topActions.append(button('New Floor', 'button quiet compact', () => this.addFloor(project)));
     }
+    topActions.append(button('Floor view', 'button quiet compact', () => this.setView('floor')));
     topActions.append(button('3D view', 'button primary compact', () => { void this.showRoomViewer(project, this.activeEditor?.getRoom() ?? active); }));
     topActions.append(button('Export', 'button quiet compact', () => this.exportProject(project)));
     top.append(identity, topActions);
@@ -394,6 +402,138 @@ export class SiteMeasureApp {
     });
     return select;
   }
+
+  private renderFloorView(main: HTMLElement): void {
+    const project = this.selectedProject();
+    if (!project) {
+      this.renderUnavailableView(main, 'Floor', 'Select a project from Projects to open its workspace.');
+      return;
+    }
+
+    const activeFloor = project.buildings[0]?.floors[0];
+    if (!activeFloor) {
+      this.renderUnavailableView(main, 'Floor', 'No floors available. Add a floor first.');
+      return;
+    }
+
+    const page = element('section', 'page workspace-page');
+    const top = element('div', 'workspace-topbar');
+    const identity = element('div');
+    identity.append(element('p', 'eyebrow', project.projectNumber || 'Active project'), element('h1', '', `${project.name} - ${activeFloor.name}`));
+    const topActions = element('div', 'workspace-actions');
+    if (this.layer === 'builder') {
+      topActions.append(button('New room', 'button quiet compact', () => this.addRoom(project)));
+      topActions.append(button('New Floor', 'button quiet compact', () => this.addFloor(project)));
+      if (!this.isFloorDrawing) {
+        topActions.append(button('Draw mode', 'button quiet compact', () => this.enableFloorDrawMode(project, activeFloor)));
+      } else {
+        topActions.append(button('Complete drawing', 'button primary compact', () => this.completeFloorDrawMode(project)));
+        topActions.append(button('Cancel', 'button quiet compact', () => this.cancelFloorDrawMode()));
+      }
+    }
+    topActions.append(button('Back to plan', 'button primary compact', () => this.setView('plan')));
+    topActions.append(button('Export', 'button quiet compact', () => this.exportProject(project)));
+    top.append(identity, topActions);
+
+    const canvas = element('div', 'plan-canvas');
+    
+    if (this.isFloorDrawing && this.floorDrawMode) {
+      canvas.append(this.floorDrawMode.element);
+    } else {
+      const viewer = new FloorViewer({
+        floor: activeFloor,
+        units: project.preferredUnits,
+        onRoomClick: (room) => {
+          this.activeRoomId = room.id;
+          this.setView('plan');
+        },
+        onRoomDoubleClick: (room) => {
+          this.activeRoomId = room.id;
+          this.setView('plan');
+        },
+      });
+      canvas.append(viewer.element);
+    }
+
+    const details = element('section', 'workspace-sheet');
+    details.append(element('div', 'sheet-grip'));
+    const info = element('div', 'editor-inspector');
+    details.append(info);
+    
+    const summary = element('div', 'floor-summary');
+    summary.append(element('h2', '', 'Floor overview'));
+    
+    if (this.isFloorDrawing && this.floorDrawMode) {
+      const draftCount = this.floorDrawMode.getDraftRooms().length;
+      const hint = element('p', '', `${draftCount} room${draftCount !== 1 ? 's' : ''} to add. Press Enter or click "Complete drawing" to finalize.`);
+      hint.style.cssText = 'margin-bottom: 1rem; color: var(--muted); font-size: 0.9rem;';
+      summary.append(hint);
+    }
+    
+    const roomList = element('ul', 'room-list');
+    for (const room of activeFloor.rooms) {
+      const li = element('li');
+      const roomName = element('strong', '', room.name);
+      const areaSpan = element('span', 'room-area', `${formatArea(roomArea(room), project.preferredUnits)}`);
+      li.append(roomName, ' ', areaSpan);
+      li.addEventListener('click', () => {
+        this.activeRoomId = room.id;
+        this.setView('plan');
+      });
+      li.style.cursor = 'pointer';
+      roomList.append(li);
+    }
+    summary.append(roomList);
+    info.append(summary);
+
+    page.append(top, canvas, details);
+    main.append(page);
+  }
+
+  private enableFloorDrawMode(project: Project, floor: Floor): void {
+    this.isFloorDrawing = true;
+    this.floorDrawMode = new FloorDrawMode({
+      floor,
+      units: project.preferredUnits,
+      onRoomAdded: () => {
+        this.dirty = true;
+      },
+      onDrawingComplete: () => {
+        this.render();
+      },
+    });
+    this.render();
+  }
+
+  private completeFloorDrawMode(project: Project): void {
+    if (!this.floorDrawMode) return;
+    
+    this.floorDrawMode.finalize();
+    const updatedFloor = this.floorDrawMode.getFloor();
+    
+    if (updatedFloor.rooms.length > 0 && project.buildings[0]) {
+      project.buildings[0].floors[0] = updatedFloor;
+      project.modifiedAt = new Date().toISOString();
+      if (this.save(project)) {
+        this.showToast(`Added ${updatedFloor.rooms.length} room${updatedFloor.rooms.length !== 1 ? 's' : ''} to ${updatedFloor.name}`);
+      }
+    }
+    
+    this.floorDrawMode.dispose();
+    this.floorDrawMode = null;
+    this.isFloorDrawing = false;
+    this.render();
+  }
+
+  private cancelFloorDrawMode(): void {
+    if (this.floorDrawMode) {
+      this.floorDrawMode.dispose();
+      this.floorDrawMode = null;
+    }
+    this.isFloorDrawing = false;
+    this.render();
+  }
+
 
   private insertObject(definition: ObjectDefinition, projectId: string, roomId: string): void {
     const project = this.repository.get(projectId);
@@ -2342,6 +2482,11 @@ export class SiteMeasureApp {
     if (this.view === 'scan' && next !== 'scan') this.scanPage.dispose();
     if (this.view === 'speedometer' && next !== 'speedometer') this.speedometerPage.dispose();
     if (this.view === 'target-practice' && next !== 'target-practice') this.targetPracticePage.dispose();
+    if (next !== 'floor' && this.floorDrawMode) {
+      this.floorDrawMode.dispose();
+      this.floorDrawMode = null;
+      this.isFloorDrawing = false;
+    }
   }
 
   private scheduleSave(project: Project): void {
@@ -2538,7 +2683,7 @@ function formValue(formData: FormData, name: string): string {
 }
 
 function navSymbol(view: PrimaryView): string {
-  return { projects: 'P', plan: '⌜', objects: '▣', measure: '↕', photos: '□', more: '…', misc: 'M', ble: 'B', scan: 'S', speedometer: 'S', 'target-practice': 'T' }[view];
+  return { projects: 'P', plan: '⌜', floor: '⬚', objects: '▣', measure: '↕', photos: '□', more: '…', misc: 'M', ble: 'B', scan: 'S', speedometer: 'S', 'target-practice': 'T' }[view];
 }
 
 function formatDate(value: string): string {
