@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createId, createProject, createRoom, type Floor, type Room } from '../src/domain/models';
 import { FloorViewer } from '../src/editor/floor-viewer';
 import { addSharedDoor, connectedRooms, doorSegment, doorsAlign, sharedDoorSites, snapRoomTranslation, translateRoom } from '../src/editor/floor-connections';
@@ -22,6 +22,55 @@ describe('floor viewer', () => {
       rooms,
     };
   }
+
+  function pointer(target: Element, type: string, x: number, y: number, id = 1): void {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
+    Object.defineProperties(event, {
+      pointerId: { value: id },
+      pointerType: { value: 'touch' },
+    });
+    target.dispatchEvent(event);
+  }
+
+  it('continues a touch drag when implicit room capture transfers to the canvas', () => {
+    const room = rectangle('Kitchen', 0);
+    const onRoomsMoved = vi.fn<(rooms: Room[]) => boolean>(() => true);
+    const onRoomClick = vi.fn();
+    const viewer = new FloorViewer({ floor: createTestFloor([room]), units: 'metric', onRoomsMoved, onRoomClick });
+    const svg = viewer.element.querySelector('svg')!;
+    const polygon = svg.querySelector('polygon')!;
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 500, 400));
+
+    pointer(polygon, 'pointerdown', 200, 200);
+    pointer(polygon, 'pointermove', 220, 200);
+    pointer(polygon, 'lostpointercapture', 220, 200);
+    pointer(svg, 'pointermove', 250, 200);
+    pointer(svg, 'pointerup', 250, 200);
+
+    expect(onRoomsMoved).toHaveBeenCalledOnce();
+    expect(onRoomsMoved.mock.calls[0][0][0].points[0].xMeters).toBeCloseTo(0.5);
+    expect(viewer.getFloor().rooms[0].points[0].xMeters).toBeCloseTo(0.5);
+    expect(onRoomClick).not.toHaveBeenCalled();
+  });
+
+  it('cancels a touch drag when the canvas loses capture', () => {
+    const room = rectangle('Kitchen', 0);
+    const onRoomsMoved = vi.fn(() => true);
+    const viewer = new FloorViewer({ floor: createTestFloor([room]), units: 'metric', onRoomsMoved });
+    const svg = viewer.element.querySelector('svg')!;
+    const group = svg.querySelector('[data-room-id]')!;
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 500, 400));
+
+    pointer(group, 'pointerdown', 200, 200);
+    pointer(group, 'pointermove', 220, 200);
+    expect(group.hasAttribute('transform')).toBe(true);
+    pointer(svg, 'lostpointercapture', 220, 200);
+    pointer(svg, 'pointerup', 250, 200);
+
+    expect(group.hasAttribute('transform')).toBe(false);
+    expect(onRoomsMoved).not.toHaveBeenCalled();
+    expect(viewer.getFloor().rooms[0].points).toEqual(room.points);
+  });
 
   it('shows an empty state without emitting invalid SVG coordinates', () => {
     const viewer = new FloorViewer({ floor: createTestFloor([createRoom()]), units: 'metric' });

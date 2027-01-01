@@ -72,7 +72,9 @@ export class FloorViewer {
     this.svg.addEventListener('pointermove', (event) => this.handlePointerMove(event));
     this.svg.addEventListener('pointerup', (event) => this.handlePointerUp(event));
     this.svg.addEventListener('pointercancel', (event) => this.handlePointerUp(event, true));
-    this.svg.addEventListener('lostpointercapture', (event) => this.handlePointerUp(event, true));
+    this.svg.addEventListener('lostpointercapture', (event) => {
+      if (event.target === this.svg) this.handlePointerUp(event, true);
+    });
     this.svg.addEventListener('wheel', (event) => this.handleWheel(event), { passive: false });
     this.svg.addEventListener('keydown', (event) => this.handleKeyDown(event));
   }
