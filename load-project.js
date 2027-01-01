@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 
-const fs = require('fs');
-const path = require('path');
+import console from 'node:console';
+import { readFileSync } from 'node:fs';
+import { URL } from 'node:url';
 
 // Read the project file
-const projectPath = 'C:\\Users\\saa1mc\\source\\repos\\Hobbi\\SiteMeasure\\SiteMeasure\\otthon.sitemeasure.json';
-const rawData = fs.readFileSync(projectPath, 'utf8');
+const projectPath = new URL('./otthon.sitemeasure.json', import.meta.url);
+const rawData = readFileSync(projectPath, 'utf8');
 const backup = JSON.parse(rawData);
 const project = backup.project;
 
