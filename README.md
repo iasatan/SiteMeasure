@@ -26,6 +26,8 @@ The production output is written to `dist/` and uses relative asset paths for Gi
 
 Project metadata is stored in browser `localStorage`; photo files are stored as binary blobs in IndexedDB. SiteMeasure does not transmit project data and contains no analytics, authentication, or backend service. Clearing browser website data can delete both, so export important projects regularly.
 
+In the Builder layer, open **Floor view** and drag a room outline next to another room. Nearby parallel walls snap together. In **Shared doors**, choose **Add shared door** for the room pair once the walls overlap enough. The doorway appears on the floor and in both room plans. Dragging either connected room moves the group; use **Remove shared door** to separate them again.
+
 Existing embedded photos are migrated when the app opens. A photo is written to IndexedDB before its project is updated; if migration fails, the original project remains available and the app shows a warning. IndexedDB must be available to add or import photos. Project and backup exports include the images and remain compatible with existing files. Storage estimates are browser-dependent and the site-wide estimate includes IndexedDB as well as other site data.
 
 To protect duplicated projects, undo, and other open tabs, unreferenced photo blobs are not automatically deleted. Deleting photos or projects may therefore not immediately reclaim IndexedDB space. Export a full backup before clearing site data; restoring it recreates the photos still in the backup.

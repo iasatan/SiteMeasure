@@ -22,6 +22,7 @@ export interface Wall {
 }
 
 export const DEFAULT_ROOM_HEIGHT_METERS = 2.7;
+export const DEFAULT_DOOR_WIDTH_METERS = 0.6;
 export const DEFAULT_DOOR_HEIGHT_METERS = 2.1;
 export const DEFAULT_WINDOW_HEIGHT_METERS = 1.2;
 

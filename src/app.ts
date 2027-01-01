@@ -11,6 +11,7 @@ import { createId, createProject, createRoom, DEFAULT_DOOR_HEIGHT_METERS, DEFAUL
 import { FloorPlanEditor, type ClearanceSide, type EditorSelection } from './editor/floor-plan-editor';
 import { FloorViewer } from './editor/floor-viewer';
 import { FloorDrawMode } from './editor/floor-draw-mode';
+import { addSharedDoor, doorsAlign, sharedDoorSites } from './editor/floor-connections';
 import { deriveOpeningSegments, distanceBetween, formatArea, formatLength, formatVolume, openingArea, polygonIssues, roomArea, roomHeight, roomVolume, wallArea, type OpeningSegmentKey } from './geometry';
 import { BoschLaserMeasureAdapter } from './bluetooth/bosch-laser-measure-adapter';
 import { clearCustomBoschProfile, DEFAULT_CUSTOM_BOSCH_PROFILE_SETTINGS, loadCustomBoschProfile, loadCustomBoschProfileSettings, saveCustomBoschProfile, type BoschPayloadFormat } from './bluetooth/custom-bosch-profile';
@@ -410,7 +411,8 @@ export class SiteMeasureApp {
       return;
     }
 
-    const activeFloor = project.buildings[0]?.floors[0];
+    const floors = project.buildings.flatMap((building) => building.floors);
+    const activeFloor = floors.find((floor) => floor.rooms.some((room) => room.id === this.activeRoomId)) ?? floors[0];
     if (!activeFloor) {
       this.renderUnavailableView(main, 'Floor', 'No floors available. Add a floor first.');
       return;
@@ -422,12 +424,12 @@ export class SiteMeasureApp {
     identity.append(element('p', 'eyebrow', project.projectNumber || 'Active project'), element('h1', '', `${project.name} - ${activeFloor.name}`));
     const topActions = element('div', 'workspace-actions');
     if (this.layer === 'builder') {
-      topActions.append(button('New room', 'button quiet compact', () => this.addRoom(project)));
-      topActions.append(button('New Floor', 'button quiet compact', () => this.addFloor(project)));
       if (!this.isFloorDrawing) {
+        topActions.append(button('New room', 'button quiet compact', () => this.addRoom(project, activeFloor, true)));
+        topActions.append(button('New Floor', 'button quiet compact', () => this.addFloor(project)));
         topActions.append(button('Draw mode', 'button quiet compact', () => this.enableFloorDrawMode(project, activeFloor)));
       } else {
-        topActions.append(button('Complete drawing', 'button primary compact', () => this.completeFloorDrawMode(project)));
+        topActions.append(button('Complete drawing', 'button primary compact', () => this.completeFloorDrawMode(project, activeFloor)));
         topActions.append(button('Cancel', 'button quiet compact', () => this.cancelFloorDrawMode()));
       }
     }
@@ -436,6 +438,8 @@ export class SiteMeasureApp {
     top.append(identity, topActions);
 
     const canvas = element('div', 'plan-canvas');
+    const doorControls = element('section', 'floor-door-controls');
+    const updateDoorControls = () => this.renderFloorDoorControls(doorControls, project, activeFloor);
     
     if (this.isFloorDrawing && this.floorDrawMode) {
       canvas.append(this.floorDrawMode.element);
@@ -443,6 +447,11 @@ export class SiteMeasureApp {
       const viewer = new FloorViewer({
         floor: activeFloor,
         units: project.preferredUnits,
+        onRoomsMoved: this.layer === 'builder' ? (rooms) => {
+          if (!this.saveFloorRooms(project, activeFloor, rooms)) return false;
+          updateDoorControls();
+          return true;
+        } : undefined,
         onRoomClick: (room) => {
           this.activeRoomId = room.id;
           this.setView('plan');
@@ -481,13 +490,69 @@ export class SiteMeasureApp {
         this.setView('plan');
       });
       li.style.cursor = 'pointer';
+      if (this.layer === 'builder' && !this.isFloorDrawing) {
+        const renameButton = button('Rename', 'button quiet compact', () => this.renameRoom(project, room));
+        renameButton.addEventListener('click', (event) => event.stopPropagation());
+        li.append(renameButton);
+      }
       roomList.append(li);
     }
     summary.append(roomList);
+    if (this.layer === 'builder' && !this.isFloorDrawing) {
+      updateDoorControls();
+      summary.append(doorControls);
+    }
     info.append(summary);
 
     page.append(top, canvas, details);
     main.append(page);
+  }
+
+  private renderFloorDoorControls(section: HTMLElement, project: Project, floor: Floor): void {
+    const sites = sharedDoorSites(floor.rooms);
+    section.replaceChildren(
+      element('h3', '', 'Shared doors'),
+      element('p', 'inspector-help', 'Drag rooms to move them. Nearby parallel walls snap together. Connected rooms move as a group.'),
+    );
+    if (!sites.length) section.append(element('p', 'inspector-help', 'Align two walls with enough overlap to add a doorway.'));
+    sites.forEach((site) => {
+      const [first, second] = site.rooms;
+      const label = `${first.name} / ${second.name}`;
+      const action = button(`Add shared door: ${label}`, 'button quiet compact', () => {
+        if (this.saveFloorRooms(project, floor, addSharedDoor(site))) this.render();
+      });
+      section.append(action);
+    });
+    const shown = new Set<string>();
+    for (const room of floor.rooms) {
+      for (const door of room.doors) {
+        if (shown.has(door.id)) continue;
+        const peer = floor.rooms.find((other) => other !== room && other.doors.some((candidate) =>
+          candidate.id === door.id && doorsAlign(room, door, other, candidate)));
+        if (!peer) continue;
+        shown.add(door.id);
+        section.append(button(`Remove shared door: ${room.name} / ${peer.name}`, 'button quiet compact', () => {
+          const updates = [room, peer].map((current) => ({ ...current, doors: current.doors.filter(({ id }) => id !== door.id) }));
+          if ([room, peer].some((current) => current.doors.some((candidate) => candidate.id === door.id && candidate.rightWallId))) {
+            this.showToast('A wall was split at this doorway. Edit the door in its room plan to close the wall.');
+            return;
+          }
+          if (this.saveFloorRooms(project, floor, updates)) this.render();
+        }));
+      }
+    }
+  }
+
+  private saveFloorRooms(project: Project, floor: Floor, rooms: Room[]): boolean {
+    const previous = floor.rooms;
+    const modifiedAt = project.modifiedAt;
+    const updates = new Map(rooms.map((room) => [room.id, room]));
+    floor.rooms = previous.map((room) => updates.get(room.id) ?? room);
+    project.modifiedAt = new Date().toISOString();
+    if (this.save(project)) return true;
+    floor.rooms = previous;
+    project.modifiedAt = modifiedAt;
+    return false;
   }
 
   private enableFloorDrawMode(project: Project, floor: Floor): void {
@@ -498,24 +563,23 @@ export class SiteMeasureApp {
       onRoomAdded: () => {
         this.dirty = true;
       },
-      onDrawingComplete: () => {
-        this.render();
-      },
+      onRequestComplete: () => this.completeFloorDrawMode(project, floor),
     });
     this.render();
   }
 
-  private completeFloorDrawMode(project: Project): void {
+  private completeFloorDrawMode(project: Project, floor: Floor): void {
     if (!this.floorDrawMode) return;
     
     this.floorDrawMode.finalize();
     const updatedFloor = this.floorDrawMode.getFloor();
     
-    if (updatedFloor.rooms.length > 0 && project.buildings[0]) {
-      project.buildings[0].floors[0] = updatedFloor;
+    if (updatedFloor.rooms.length > floor.rooms.length) {
+      const added = updatedFloor.rooms.length - floor.rooms.length;
+      floor.rooms = updatedFloor.rooms;
       project.modifiedAt = new Date().toISOString();
       if (this.save(project)) {
-        this.showToast(`Added ${updatedFloor.rooms.length} room${updatedFloor.rooms.length !== 1 ? 's' : ''} to ${updatedFloor.name}`);
+        this.showToast(`Added ${added} room${added !== 1 ? 's' : ''} to ${updatedFloor.name}`);
       }
     }
     
@@ -1206,15 +1270,18 @@ export class SiteMeasureApp {
     }
   }
 
-  private addRoom(project: Project): void {
+  private addRoom(project: Project, targetFloor?: Floor, openEditor = false): void {
     const floors = project.buildings.flatMap((building) => building.floors);
-    const floor = floors.find((candidate) => candidate.rooms.some((room) => room.id === this.activeRoomId)) ?? floors[0];
+    const floor = targetFloor ?? floors.find((candidate) => candidate.rooms.some((room) => room.id === this.activeRoomId)) ?? floors[0];
     if (!floor) return;
     const room = createRoom(`Room ${floor.rooms.length + 1}`);
     floor.rooms.push(room);
     this.activeRoomId = room.id;
     project.modifiedAt = new Date().toISOString();
-    if (this.save(project)) this.render();
+    if (this.save(project)) {
+      if (openEditor) this.setView('plan');
+      else this.render();
+    }
   }
 
   private confirmDeleteRoom(project: Project, room: Room): void {

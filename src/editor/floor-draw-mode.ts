@@ -6,6 +6,7 @@ export interface FloorDrawModeOptions {
   units: 'metric' | 'imperial';
   onRoomAdded?(room: Room): void;
   onDrawingComplete?(): void;
+  onRequestComplete?(): void;
 }
 
 interface ViewBox {
@@ -32,6 +33,7 @@ export class FloorDrawMode {
   private readonly units: 'metric' | 'imperial';
   private readonly onRoomAdded: FloorDrawModeOptions['onRoomAdded'];
   private readonly onDrawingComplete: FloorDrawModeOptions['onDrawingComplete'];
+  private readonly onRequestComplete: FloorDrawModeOptions['onRequestComplete'];
   private readonly svg: SVGSVGElement;
   private viewBox: ViewBox = { x: -1, y: -1, width: 14, height: 11 };
   private panOrigin: Point | null = null;
@@ -50,6 +52,7 @@ export class FloorDrawMode {
     this.units = options.units;
     this.onRoomAdded = options.onRoomAdded;
     this.onDrawingComplete = options.onDrawingComplete;
+    this.onRequestComplete = options.onRequestComplete;
 
     this.element = document.createElement('div');
     this.element.className = 'floor-draw-mode';
@@ -72,7 +75,7 @@ export class FloorDrawMode {
     this.svg.addEventListener('pointerup', (event) => this.handlePointerUp(event));
     this.svg.addEventListener('pointercancel', (event) => this.handlePointerUp(event));
     this.svg.addEventListener('wheel', (event) => this.handleWheel(event), { passive: false });
-    document.addEventListener('keydown', (event) => this.handleKeyDown(event));
+    document.addEventListener('keydown', this.handleKeyDown);
   }
 
   private handlePointerDown(event: PointerEvent): void {
@@ -193,16 +196,17 @@ export class FloorDrawMode {
     event.preventDefault();
   }
 
-  private handleKeyDown(event: KeyboardEvent): void {
+  private handleKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
       this.isDrawing = false;
       this.drawStart = null;
       this.drawCurrent = null;
       this.render();
-    } else if (event.key === 'Enter') {
-      this.finalizeDraftRooms();
+    } else if (event.key === 'Enter' && !(event.target instanceof HTMLElement && event.target.closest('button, input, select, textarea, dialog'))) {
+      if (this.onRequestComplete) this.onRequestComplete();
+      else this.finalizeDraftRooms();
     }
-  }
+  };
 
   private screenToWorld(screen: { screenX: number; screenY: number }): Point {
     const rect = this.svg.getBoundingClientRect();
@@ -263,13 +267,13 @@ export class FloorDrawMode {
     style.textContent = `
       .floor-draw-mode svg { background: #fafafa; }
       .floor-room { fill: #ffffff; stroke: #333; stroke-width: 0.05; }
-      .floor-room-label { font-size: 0.3; font-weight: bold; pointer-events: none; }
-      .floor-room-area { font-size: 0.2; fill: #666; pointer-events: none; }
+      .floor-room-label { font-size: 0.3px; font-weight: bold; pointer-events: none; }
+      .floor-room-area { font-size: 0.2px; fill: #666; pointer-events: none; }
       .draft-room { fill: #e6f2ff; stroke: #0066cc; stroke-width: 0.08; cursor: pointer; }
       .draft-room:hover { fill: #ccebff; }
       .draft-room-outline { fill: none; stroke: #0066cc; stroke-width: 0.05; stroke-dasharray: 0.2,0.1; }
       .floor-grid { stroke: #e0e0e0; stroke-width: 0.02; }
-      .floor-grid-label { font-size: 0.15; fill: #999; }
+      .floor-grid-label { font-size: 0.15px; fill: #999; }
     `;
     defs.append(style);
     this.svg.append(defs);
@@ -279,6 +283,7 @@ export class FloorDrawMode {
     }
 
     for (const room of this.floor.rooms) {
+      if (room.points.length < 3) continue;
       const group = this.buildRoom(room);
       this.svg.append(group);
     }
@@ -429,6 +434,8 @@ export class FloorDrawMode {
     const minY = Math.min(this.drawStart.yMeters, this.drawCurrent.yMeters);
     const maxY = Math.max(this.drawStart.yMeters, this.drawCurrent.yMeters);
 
+    if (maxX - minX < 0.01 || maxY - minY < 0.01) return;
+
     const points: Point[] = [
       { xMeters: minX, yMeters: minY },
       { xMeters: maxX, yMeters: minY },
@@ -512,6 +519,6 @@ export class FloorDrawMode {
     this.svg.removeEventListener('pointermove', (event) => this.handlePointerMove(event));
     this.svg.removeEventListener('pointerup', (event) => this.handlePointerUp(event));
     this.svg.removeEventListener('wheel', (event) => this.handleWheel(event));
-    document.removeEventListener('keydown', (event) => this.handleKeyDown(event));
+    document.removeEventListener('keydown', this.handleKeyDown);
   }
 }

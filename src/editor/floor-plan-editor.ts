@@ -1,11 +1,9 @@
-import { createId, DEFAULT_DOOR_HEIGHT_METERS, DEFAULT_WINDOW_HEIGHT_METERS, type Door, type EditingLayer, type Measurement, type Point, type Room, type RoomObject, type Wall, type Window } from '../domain/models';
+import { createId, DEFAULT_DOOR_HEIGHT_METERS, DEFAULT_DOOR_WIDTH_METERS, DEFAULT_WINDOW_HEIGHT_METERS, type Door, type EditingLayer, type Measurement, type Point, type Room, type RoomObject, type Wall, type Window } from '../domain/models';
 import { cornerAngleDegrees, distanceBetween, formatArea, formatLength, nearestPointOnSegment, perpendicularPoint, pointOnWall, polygonIssues, roomArea, roomHeight, setCornerAngle, snapPoint, wallElevation, type WallElevation } from '../geometry';
 
 export type EditorTool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'object' | 'measure';
 export type EditorSelection = { type: 'wall' | 'room' | 'object' | 'door' | 'window'; id: string } | null;
 export type ClearanceSide = 'left' | 'right' | 'floor' | 'ceiling';
-
-const DEFAULT_DOOR_WIDTH_METERS = 0.6;
 
 export interface FloorPlanEditorOptions {
   room: Room;
