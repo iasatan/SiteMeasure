@@ -278,10 +278,14 @@
   .empty-state p { max-width: 32rem; color: var(--muted); }
   .empty-rule { width: 54px; height: 5px; background: var(--accent); }
 
-  .workspace-page { padding-inline: 0; padding-top: 0; }
+  .workspace-page { display: flex; flex-direction: column; padding-inline: 0; padding-top: 0; }
   .workspace-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; background: var(--surface); }
   .workspace-topbar h1 { font-size: 1.55rem; overflow-wrap: anywhere; }
-  .plan-canvas { position: relative; min-height: 340px; padding: 18px 12px; overflow: hidden; background: #d8ded7; color: var(--green); touch-action: none; }
+  .plan-canvas { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 340px; padding: 18px 12px; overflow: hidden; background: #d8ded7; color: var(--green); touch-action: none; }
+  .floor-viewer { display: block; width: 100%; height: 100%; }
+  .floor-viewer svg { display: block; width: 100%; height: 100%; min-height: 300px; background: #e1e5dd; color: var(--green); touch-action: none; user-select: none; }
+  .floor-draw-mode { display: block; width: 100%; height: 100%; }
+  .floor-draw-mode svg { display: block; width: 100%; height: 100%; min-height: 300px; background: #e1e5dd; color: var(--green); touch-action: none; user-select: none; }
   .plan-preview { position: relative; width: min(100%, 580px); margin: 0 auto; }
   .plan-preview svg { width: 100%; filter: drop-shadow(0 8px 16px rgba(16, 44, 38, 0.18)); }
   .plan-preview text { font: 700 11px "Avenir Next", sans-serif; fill: currentColor; }
@@ -338,6 +342,12 @@
   .editor-draft { fill: none; stroke: var(--accent); stroke-width: 0.08; stroke-dasharray: 0.14 0.1; }
   .grid-line { stroke: #64746d; stroke-width: 1px; opacity: 0.35; vector-effect: non-scaling-stroke; }
   .editor-summary { min-height: 42px; padding: 11px 4px 7px; color: var(--muted); font-size: 0.75rem; }
+  .floor-summary { min-height: 42px; }
+  .room-list { list-style: none; display: grid; gap: 8px; margin: 12px 0 0; padding: 0; }
+  .room-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface-raised); cursor: pointer; transition: background-color 0.2s; }
+  .room-list li:hover { background: color-mix(in srgb, var(--accent) 5%, var(--surface-raised)); }
+  .room-list strong { color: var(--ink); font-weight: 600; }
+  .room-area { color: var(--muted); font-size: 0.75rem; text-align: right; }
   .editor-tool-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; padding: 5px 0 0; }
   .editor-tool-row .editor-icon-button { min-width: 0; min-height: 44px; padding-inline: 3px; }
   .plan-hierarchy { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-bottom: 4px; }
@@ -492,6 +502,7 @@
     .project-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .workspace-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; padding: 0; }
     .workspace-topbar { grid-column: 1 / -1; padding: 20px 28px; }
+    .plan-canvas { min-width: 0; }
     .workspace-sheet { contain: size; border-top: 0; border-left: 1px solid var(--line); overflow-y: auto; }
     .sheet-grip { display: none; }
     .workspace-sheet .project-form { grid-template-columns: 1fr; }
