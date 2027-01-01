@@ -8,7 +8,7 @@ interface EditorInternals {
   selection: { type: 'wall' | 'door' | 'window' | 'room' | 'object'; id: string } | null;
   dragOrigin: { xMeters: number; yMeters: number };
   originalRoom: unknown;
-  setWallLength(lengthMeters: number): void;
+  setWallLength(lengthMeters: number): boolean;
   addDoorToSelectedWall(widthMeters?: number): void;
   deleteSelection(): void;
   handleWallDrag(point: { xMeters: number; yMeters: number }): void;
@@ -101,6 +101,20 @@ describe('floor plan editor', () => {
     expect(editor.getRoom().walls).toHaveLength(0);
     editor.redo();
     expect(editor.getRoom().walls).toHaveLength(4);
+  });
+
+  it('creates editable walls for rooms drawn in floor view', () => {
+    const room = createRoom();
+    room.points = [[0, 0], [4, 0], [4, 3], [0, 3]].map(([xMeters, yMeters]) => ({ xMeters, yMeters }));
+    const editor = new FloorPlanEditor({ room, units: 'metric', onChange: () => {}, onSelection: () => {} });
+    const internals = editor as unknown as EditorInternals;
+    const wall = editor.getRoom().walls[0];
+
+    expect(editor.getRoom().walls).toHaveLength(4);
+    internals.selection = { type: 'wall', id: wall.id };
+    expect(internals.setWallLength(2.5)).toBe(true);
+    const resizedWall = editor.getRoom().walls[0];
+    expect(Math.hypot(resizedWall.end.xMeters - resizedWall.start.xMeters, resizedWall.end.yMeters - resizedWall.start.yMeters)).toBeCloseTo(2.5);
   });
 
   it('still draws a room by clicking individual corners', () => {
@@ -457,6 +471,35 @@ describe('floor plan editor', () => {
     internals.pointerDown({ pointerId: 1, clientX: 0, clientY: 0, target: svg, preventDefault: () => {} });
     expect(editor.selection).toEqual({ type: 'wall', id: 'w0' });
     expect(editor.dragOrigin).toEqual({ xMeters: 2, yMeters: 0.1 });
+  });
+
+  it.each(['dimension', 'measure'] as const)('allows another touch selection after %s opens an editor', (mode) => {
+    const room = createRoom();
+    room.points = [[0, 0], [4, 0], [4, 4], [0, 4]].map(([xMeters, yMeters]) => ({ xMeters, yMeters }));
+    room.walls = room.points.map((start, index) => ({ id: `wall${index}`, start, end: room.points[(index + 1) % 4], thicknessMeters: 0.15 }));
+    const onSelection = vi.fn();
+    const onMeasure = vi.fn();
+    const editor = new FloorPlanEditor({ room, units: 'metric', onChange: () => {}, onSelection, onMeasure });
+    const internals = editor as unknown as { pointerWorld(event: PointerEvent): { xMeters: number; yMeters: number } };
+    internals.pointerWorld = (event) => ({ xMeters: event.clientX, yMeters: event.clientY });
+    const svg = editor.element.querySelector('svg')!;
+    if (mode === 'measure') editor.setTool('measure');
+    const target = mode === 'dimension'
+      ? svg.querySelector('[data-dimension-wall-id="wall0"] .editor-dimension-hit')!
+      : svg.querySelector('.editor-wall[data-wall-id="wall0"]')!;
+    const touch = (element: Element, type: string, id: number, x: number, y: number) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+      Object.assign(event, { pointerId: id, pointerType: 'touch' });
+      element.dispatchEvent(event);
+    };
+
+    touch(target, 'pointerdown', 1, 2, 0);
+    expect(onMeasure).toHaveBeenCalledWith(expect.objectContaining({ id: 'wall0' }));
+    if (mode === 'measure') editor.setTool('select');
+    const otherWall = svg.querySelector('.editor-wall[data-wall-id="wall1"]')!;
+    touch(otherWall, 'pointerdown', 2, 4, 2);
+    touch(svg, 'pointerup', 2, 4, 2);
+    expect(onSelection).toHaveBeenLastCalledWith({ type: 'wall', id: 'wall1' });
   });
 
   it('places, moves, resizes and restores an object on a wall', () => {

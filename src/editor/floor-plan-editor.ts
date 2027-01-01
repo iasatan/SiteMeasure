@@ -80,6 +80,7 @@ export class FloorPlanEditor {
 
   constructor(options: FloorPlanEditorOptions) {
     this.room = structuredClone(options.room);
+    this.ensureBoundaryWalls();
     this.units = options.units;
     this.layer = options.layer;
     this.onChange = options.onChange;
@@ -123,6 +124,7 @@ export class FloorPlanEditor {
 
   setRoom(room: Room): void {
     this.room = structuredClone(room);
+    this.ensureBoundaryWalls();
     this.syncSplitOpenings();
     this.syncMeasuredWallLocks();
     this.selection = null;
@@ -723,12 +725,14 @@ export class FloorPlanEditor {
 
     const dimension = (event.target as Element).closest<SVGGElement>('[data-dimension-part]');
     if ((this.tool === 'select' || this.tool === 'measure') && dimension) {
+      this.endImmediatePointer(event.pointerId);
       this.editDimension(dimension);
       return;
     }
 
     let target = (event.target as Element).closest<SVGElement>('[data-wall-id], [data-opening-id], [data-object-id], [data-room-id]');
     if (this.tool === 'select') target = this.nearestSelectionTarget(world, target);
+    if (this.tool === 'measure' && (target?.dataset.wallId || target?.dataset.openingId || target?.dataset.objectId)) this.endImmediatePointer(event.pointerId);
     this.doubleClickSelection = target?.dataset.openingId && (target.dataset.openingType === 'door' || target.dataset.openingType === 'window')
       ? { type: target.dataset.openingType, id: target.dataset.openingId }
       : target?.dataset.wallId
@@ -739,6 +743,11 @@ export class FloorPlanEditor {
     if (event.pointerType === 'mouse' && this.tool === 'wall' && this.wallStart) return;
     if (this.handleToolPointer(world, target)) return;
     this.handleSelectionPointer(world, target);
+  }
+
+  private endImmediatePointer(pointerId: number): void {
+    this.pointers.delete(pointerId);
+    if (this.svg.hasPointerCapture?.(pointerId)) this.svg.releasePointerCapture(pointerId);
   }
 
   private editDimension(dimension: SVGGElement): void {
@@ -1586,6 +1595,16 @@ export class FloorPlanEditor {
       if (!source || !current) return point;
       return distanceBetween(source.start, point) < 1e-6 ? structuredClone(current.start) : structuredClone(current.end);
     });
+  }
+
+  private ensureBoundaryWalls(): void {
+    if (this.room.walls.length > 0 || this.room.points.length < 3) return;
+    this.room.walls = this.room.points.map((start, index) => ({
+      id: createId(),
+      start: structuredClone(start),
+      end: structuredClone(this.room.points[(index + 1) % this.room.points.length]),
+      thicknessMeters: 0.15,
+    }));
   }
 
   private roomClosureTolerance(): number {
