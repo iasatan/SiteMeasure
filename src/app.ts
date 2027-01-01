@@ -7,7 +7,7 @@ import { ScanPage } from './scan/scan-page';
 import { SpeedometerPage } from './speedometer/speedometer-page';
 import { TargetPracticePage } from './target-practice/target-practice-page';
 import { LocalStorageProjectRepository, STORAGE_KEYS, type RepositoryWarning } from './data/local-storage-repository';
-import { createId, createProject, createRoom, DEFAULT_DOOR_HEIGHT_METERS, DEFAULT_WINDOW_HEIGHT_METERS, type EditingLayer, type Floor, type PhotoAnnotation, type Project, type ProjectPhoto, type ProjectSummary, type Room } from './domain/models';
+import { createId, createProject, createRoom, DEFAULT_DOOR_HEIGHT_METERS, DEFAULT_WINDOW_HEIGHT_METERS, DEFAULT_WINDOW_SILL_HEIGHT_METERS, type EditingLayer, type Floor, type PhotoAnnotation, type Project, type ProjectPhoto, type ProjectSummary, type Room, type Window as RoomWindow } from './domain/models';
 import { FloorPlanEditor, type ClearanceSide, type EditorSelection } from './editor/floor-plan-editor';
 import { FloorViewer } from './editor/floor-viewer';
 import { FloorDrawMode } from './editor/floor-draw-mode';
@@ -720,6 +720,7 @@ export class SiteMeasureApp {
         const help = found.opening.rightWallId
           ? 'This opening separates two independently selectable wall segments.'
           : 'This imported opening uses the compatible overlay model. New openings are split into separate wall segments.';
+        if (openingType === 'window') readout.append(element('small', '', 'Height from ground'), element('strong', '', formatLength((found.opening as RoomWindow).sillHeightMeters ?? DEFAULT_WINDOW_SILL_HEIGHT_METERS, project.preferredUnits)));
         inspector.append(readout, element('p', 'inspector-help', help), actions);
       }
     } else {
@@ -860,6 +861,16 @@ export class SiteMeasureApp {
     heightField.className = 'field';
     heightField.append(element('span', 'field-label', `${kind === 'door' ? 'Door' : 'Window'} height`), heightInput);
     content.append(heightField);
+    const sillInput = document.createElement('input');
+    sillInput.type = 'text';
+    sillInput.inputMode = 'decimal';
+    if (kind === 'window') {
+      sillInput.value = format((found.opening as RoomWindow).sillHeightMeters ?? DEFAULT_WINDOW_SILL_HEIGHT_METERS);
+      const sillField = document.createElement('label');
+      sillField.className = 'field';
+      sillField.append(element('span', 'field-label', 'Window height from ground'), sillInput);
+      content.append(sillField);
+    }
     const dialog = this.dialog();
     const error = element('p', 'field-error');
     error.setAttribute('role', 'alert');
@@ -871,8 +882,9 @@ export class SiteMeasureApp {
       const valid = keys.every((key) => Number.isFinite(values[key])) && values.total > 0 && values.width > 0
         && (hasSplitWalls ? values.before > 0 && values.after > 0 : values.before >= 0 && values.after >= -1e-9);
       const height = parseDecimalInput(heightInput.value) / factor;
-      if (!valid || !(height > 0 && height <= 100) || !this.activeEditor?.updateOpening(kind, id, values.total, values.before, values.width, height)) {
-        error.textContent = 'The segments and height must be positive and the segments must add up to the wall length.';
+      const sill = kind === 'window' ? parseDecimalInput(sillInput.value) / factor : undefined;
+      if (!valid || !(height > 0 && height <= 100) || (sill !== undefined && !(sill >= 0 && sill <= 100)) || !this.activeEditor?.updateOpening(kind, id, values.total, values.before, values.width, height, undefined, sill)) {
+        error.textContent = 'The segments and height must be positive, the height from ground cannot be negative, and the segments must add up to the wall length.';
         return;
       }
       dialog.close();

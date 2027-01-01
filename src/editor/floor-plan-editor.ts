@@ -1,4 +1,4 @@
-import { createId, DEFAULT_DOOR_HEIGHT_METERS, DEFAULT_DOOR_WIDTH_METERS, DEFAULT_WINDOW_HEIGHT_METERS, type Door, type EditingLayer, type Measurement, type Point, type Room, type RoomObject, type Wall, type Window } from '../domain/models';
+import { createId, DEFAULT_DOOR_HEIGHT_METERS, DEFAULT_DOOR_WIDTH_METERS, DEFAULT_WINDOW_HEIGHT_METERS, DEFAULT_WINDOW_SILL_HEIGHT_METERS, type Door, type EditingLayer, type Measurement, type Point, type Room, type RoomObject, type Wall, type Window } from '../domain/models';
 import { cornerAngleDegrees, distanceBetween, formatArea, formatLength, nearestPointOnSegment, perpendicularPoint, pointOnWall, polygonIssues, roomArea, roomHeight, setCornerAngle, snapPoint, wallElevation, type WallElevation } from '../geometry';
 
 export type EditorTool = 'select' | 'wall' | 'room' | 'door' | 'window' | 'object' | 'measure';
@@ -484,7 +484,7 @@ export class FloorPlanEditor {
     return structuredClone({ opening, wall: leftWall });
   }
 
-  updateOpening(kind: OpeningKind, id: string, wallLengthMeters: number, offsetMeters: number, widthMeters: number, heightMeters?: number, measurement?: Measurement): boolean {
+  updateOpening(kind: OpeningKind, id: string, wallLengthMeters: number, offsetMeters: number, widthMeters: number, heightMeters?: number, measurement?: Measurement, sillHeightMeters?: number): boolean {
     if (!this.canEditSelection({ type: kind, id })) return false;
     const openings = kind === 'door' ? this.room.doors : this.room.windows;
     const opening = openings.find((candidate) => candidate.id === id);
@@ -504,6 +504,7 @@ export class FloorPlanEditor {
     opening.offsetMeters = offsetMeters;
     opening.widthMeters = widthMeters;
     if (heightMeters !== undefined) opening.heightMeters = heightMeters;
+    if (sillHeightMeters !== undefined && kind === 'window') (opening as Window).sillHeightMeters = sillHeightMeters;
     this.commitAction(measurement);
     return true;
   }
@@ -1714,7 +1715,7 @@ export class FloorPlanEditor {
         const offset = (point.xMeters - elevation.start.xMeters) * elevation.axis.xMeters + (point.yMeters - elevation.start.yMeters) * elevation.axis.yMeters;
         const segmentDirection = (segment.end.xMeters - segment.start.xMeters) * elevation.axis.xMeters + (segment.end.yMeters - segment.start.yMeters) * elevation.axis.yMeters;
         const openingHeight = Math.min(height, opening.heightMeters ?? (kind === 'door' ? DEFAULT_DOOR_HEIGHT_METERS : DEFAULT_WINDOW_HEIGHT_METERS));
-        const sill = kind === 'window' ? Math.min(0.9, Math.max(0, height - openingHeight)) : 0;
+        const sill = kind === 'window' ? Math.min((opening as Window).sillHeightMeters ?? DEFAULT_WINDOW_SILL_HEIGHT_METERS, Math.max(0, height - openingHeight)) : 0;
         const rect = svgElement('rect', `editor-elevation-opening editor-elevation-${kind}`);
         rect.setAttribute('x', String(offset - (segmentDirection < 0 ? opening.widthMeters : 0)));
         rect.setAttribute('y', String(-sill - openingHeight));

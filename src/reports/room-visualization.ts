@@ -308,7 +308,7 @@ export function createRoomScene(room: Room): THREE.Scene {
   return scene;
 }
 
-function addWall(scene: THREE.Object3D, openings: Array<{ offsetMeters: number; widthMeters: number; heightMeters?: number; kind: 'door' | 'window' }>, start: { xMeters: number; yMeters: number }, end: { xMeters: number; yMeters: number }, thickness: number, roomHeightValue: number, offsetX: number, offsetZ: number, wallMaterial: THREE.Material, trimMaterial: THREE.Material): void {
+function addWall(scene: THREE.Object3D, openings: Array<{ offsetMeters: number; widthMeters: number; heightMeters?: number; sillHeightMeters?: number; kind: 'door' | 'window' }>, start: { xMeters: number; yMeters: number }, end: { xMeters: number; yMeters: number }, thickness: number, roomHeightValue: number, offsetX: number, offsetZ: number, wallMaterial: THREE.Material, trimMaterial: THREE.Material): void {
   const dx = end.xMeters - start.xMeters;
   const dz = end.yMeters - start.yMeters;
   const length = Math.hypot(dx, dz);
@@ -338,7 +338,7 @@ function addWall(scene: THREE.Object3D, openings: Array<{ offsetMeters: number; 
     addSegment(cursor, from, 0, roomHeightValue, wallMaterial);
     const openingHeight = Math.min(opening.heightMeters ?? (opening.kind === 'door' ? 2.1 : 1.2), roomHeightValue);
     if (opening.kind === 'window') {
-      const sill = Math.min(0.9, Math.max(0, roomHeightValue - openingHeight));
+      const sill = Math.min(opening.sillHeightMeters ?? 0.9, Math.max(0, roomHeightValue - openingHeight));
       addSegment(from, to, 0, sill, wallMaterial);
       addSegment(from, to, Math.min(sill + openingHeight, roomHeightValue), roomHeightValue, wallMaterial);
     } else {
