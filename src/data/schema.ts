@@ -84,6 +84,7 @@ function validateRoom(value: unknown, path: string): void {
       expectFinite(opening.offsetMeters, `${path}.${type}[${index}].offsetMeters`, 0, 1_000_000);
       expectFinite(opening.widthMeters, `${path}.${type}[${index}].widthMeters`, 0.001, 1_000_000);
       if (opening.heightMeters !== undefined) expectFinite(opening.heightMeters, `${path}.${type}[${index}].heightMeters`, 0.01, 100);
+      if (type === 'windows' && opening.sillHeightMeters !== undefined) expectFinite(opening.sillHeightMeters, `${path}.${type}[${index}].sillHeightMeters`, 0, 100);
     });
   }
   expectArray(room.measurements, `${path}.measurements`).forEach((measurementValue, index) => {
