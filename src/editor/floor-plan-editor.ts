@@ -2366,12 +2366,12 @@ function rotatePoint(point: Point, center: Point): Point {
 
 function toolHint(tool: EditorTool, roomPointCount: number): string {
   return {
-    select: 'Tap an object to select. Drag empty space to pan.',
-    wall: 'Tap start and end points to draw walls.',
-    room: roomPointCount ? `${roomPointCount} room vertices · tap the first point or Finish room` : 'Tap each room corner, then tap the first point.',
-    door: 'Tap a wall to place a door.',
-    window: 'Tap a wall to place a window.',
-    object: 'Tap two opposite corners to draw an object.',
-    measure: 'Tap a wall or object to enter its measured size.',
+    select: 'Click or tap an item to select it. Drag empty space to pan.',
+    wall: 'Click or tap the start and end points, or drag with a mouse.',
+    room: roomPointCount ? `${roomPointCount} room vertices · select the first point or Finish room` : 'Click or tap each corner, then select the first point. With a mouse, drag to draw a rectangle.',
+    door: 'Click or tap a wall to place a door.',
+    window: 'Click or tap a wall to place a window.',
+    object: 'Click or tap two opposite corners to draw an object.',
+    measure: 'Click or tap a wall or object to enter its measured size.',
   }[tool];
 }

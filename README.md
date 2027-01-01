@@ -44,6 +44,8 @@ Project exports also log browser capabilities, photo count, serialized size, fil
 
 ## Editing layers
 
+You can edit a plan with a mouse or touch. With a mouse, drag to draw a wall or a rectangular room, or click individual points for other shapes. Use the toolbar to change tools, undo edits, or zoom.
+
 Choose Builder, Technician, or Designer in the header. Builder edits rooms, walls, doors, and windows. Technician places electrical wiring, sockets, pipes, and faucets from Objects. Designer places furniture from Objects. Other layers remain visible on the plan but cannot be selected or edited in the active layer. Existing objects without a layer belong to Designer. Use Open plan in Objects to return to the selected room after inserting a template.
 
 Layers are local editing modes, not user accounts or security permissions; anyone with access to the project can switch modes. Wiring and pipes are individual resizable object segments, not connected system models.

@@ -536,7 +536,7 @@ export class SiteMeasureApp {
       }
       else inspector.append(this.objectsSection(project, room));
       if (issues.length) inspector.append(element('p', 'validation-warning', issues.join(' ')));
-      if (this.layer === 'builder') inspector.append(element('p', 'inspector-help', 'Choose Wall or Room, then tap or drag on the plan. Use two fingers to pan and pinch to zoom.'));
+      if (this.layer === 'builder') inspector.append(element('p', 'inspector-help', 'Choose Wall or Room, then click or tap the plan. With a mouse, you can also drag to draw a wall or rectangular room. Use the zoom buttons or pinch to zoom.'));
       if (this.layer === 'builder') inspector.append(this.projectForm(project, 'autosave'));
     }
   }

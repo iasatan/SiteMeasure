@@ -490,13 +490,12 @@
     .nav-item { flex: 0 0 auto; grid-template-columns: auto auto; gap: 7px; min-width: 112px; min-height: 42px; padding: 8px 12px; }
     .nav-glyph { width: 20px; }
     .project-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .workspace-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto minmax(540px, calc(100dvh - 146px)); padding: 0; }
+    .workspace-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; padding: 0; }
     .workspace-topbar { grid-column: 1 / -1; padding: 20px 28px; }
-    .plan-canvas { min-height: 0; }
-    .workspace-sheet { border-top: 0; border-left: 1px solid var(--line); overflow-y: auto; }
+    .workspace-sheet { contain: size; border-top: 0; border-left: 1px solid var(--line); overflow-y: auto; }
     .sheet-grip { display: none; }
     .workspace-sheet .project-form { grid-template-columns: 1fr; }
-    .floor-editor { grid-template-rows: auto 44px minmax(420px, calc(100dvh - 270px)) auto auto; }
+    .floor-editor { grid-template-rows: auto auto max(420px, calc(100dvh - 400px)) auto auto; }
     .editor-svg { min-height: 420px; }
     .editor-tool-row { grid-template-columns: repeat(7, minmax(0, 1fr)); }
     .toast { width: 360px; right: 20px; left: auto; bottom: 20px; }
